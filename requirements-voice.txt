@@ -1,0 +1,4 @@
+# Optional Nova Sonic v1 SDK and audio driver: verify compatible versions against AWS's current guide.
+aws-sdk-bedrock-runtime
+smithy-aws-core
+sounddevice>=0.5,<1

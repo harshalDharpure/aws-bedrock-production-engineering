@@ -1,0 +1,9 @@
+[project]
+name = "aws-bedrock-production-engineering"
+version = "0.1.0"
+description = "Six production-oriented Bedrock project blueprints and runnable local reference implementations"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.unittest]
+start-directory = "tests"

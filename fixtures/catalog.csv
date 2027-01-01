@@ -1,0 +1,9 @@
+id,kind,name,city,price_inr,vegetarian
+h1,hotel,Demo Garden Hotel,Bengaluru,3000,no
+h2,hotel,Demo Luxury Suites,Bengaluru,6000,no
+a1,airbnb,Demo Studio,Bengaluru,2500,no
+r1,restaurant,Demo Green Kitchen,Bengaluru,350,yes
+r2,restaurant,Demo Grill,Bengaluru,450,no
+h3,hotel,Demo Pune Inn,Pune,2200,no
+a2,airbnb,Demo Pune Apartment,Pune,3200,no
+r3,restaurant,Demo Pune Vegetarian,Pune,250,yes

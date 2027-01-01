@@ -1,0 +1,269 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Six-project AWS Bedrock engineering lab. JWT auth, private artifacts, bounded workers.
+Parameters:
+  JwtIssuer:
+    Type: String
+    Description: Exact trusted HTTPS OIDC issuer URL
+    AllowedPattern: 'https://.+'
+  JwtAudience:
+    Type: String
+    Description: Audience for API access tokens
+  ApiScope:
+    Type: String
+    Default: lab/access
+    Description: Required scope present in access tokens
+  TextModelId:
+    Type: String
+    Description: Converse/tool-capable model ID or inference profile
+  TextModelResourceArns:
+    Type: CommaDelimitedList
+    Description: All required model/profile and destination model ARNs, no broad wildcard
+  ImageModelId:
+    Type: String
+    Default: amazon.nova-canvas-v1:0
+  ImageModelResourceArn:
+    Type: String
+    Description: ARN for approved Canvas model
+  GuardrailId:
+    Type: String
+    Description: Published Bedrock Guardrail identifier
+  GuardrailVersion:
+    Type: String
+    AllowedPattern: '[1-9][0-9]*'
+  GuardrailArn:
+    Type: String
+    Description: ARN for the published guardrail
+  SearchSecretArn:
+    Type: String
+    Description: Secrets Manager ARN with raw Brave Search API key; empty disables live search
+    Default: ''
+  ApiConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 50
+Conditions:
+  HasSearch: !Not [!Equals [!Ref SearchSecretArn, '']]
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        LAB_MODE: aws
+        TABLE_NAME: !Ref StateTable
+        ARTIFACT_BUCKET: !Ref ArtifactBucket
+        BEDROCK_MODEL_ID: !Ref TextModelId
+        IMAGE_MODEL_ID: !Ref ImageModelId
+        GUARDRAIL_ID: !Ref GuardrailId
+        GUARDRAIL_VERSION: !Ref GuardrailVersion
+        REQUESTS_PER_MINUTE: '30'
+        SEARCH_SECRET_ARN: !Ref SearchSecretArn
+        JWT_ISSUER: !Ref JwtIssuer
+Resources:
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: work
+          AttributeType: S
+        - AttributeName: due
+          AttributeType: N
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: DueJobs
+          KeySchema:
+            - AttributeName: work
+              KeyType: HASH
+            - AttributeName: due
+              KeyType: RANGE
+          Projection:
+            ProjectionType: KEYS_ONLY
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireLabArtifacts
+            Status: Enabled
+            ExpirationInDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt ArtifactBucket.Arn, !Sub '${ArtifactBucket.Arn}/*']
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      Auth:
+        Authorizers:
+          LabJwt:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !Ref JwtIssuer
+              audience: [!Ref JwtAudience]
+            AuthorizationScopes: [!Ref ApiScope]
+        DefaultAuthorizer: LabJwt
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: bedrock_lab.lambda_api.handler
+      Timeout: 29
+      MemorySize: 512
+      ReservedConcurrentExecutions: !Ref ApiConcurrency
+      Policies:
+        - Statement:
+            - Sid: StateAccess
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
+              Resource: !GetAtt StateTable.Arn
+            - Sid: TextModel
+              Effect: Allow
+              Action: [bedrock:InvokeModel]
+              Resource: !Ref TextModelResourceArns
+            - Sid: TextGuardrail
+              Effect: Allow
+              Action: [bedrock:ApplyGuardrail]
+              Resource: !Ref GuardrailArn
+            - Sid: ScopedArtifacts
+              Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub '${ArtifactBucket.Arn}/*'
+            - !If
+              - HasSearch
+              - Sid: SearchCredential
+                Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: !Ref SearchSecretArn
+              - !Ref AWS::NoValue
+      Events:
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+            PayloadFormatVersion: '2.0'
+  ImageWorker:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: bedrock_lab.worker.handler
+      Timeout: 120
+      MemorySize: 1024
+      ReservedConcurrentExecutions: 1
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt StateTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !Sub '${StateTable.Arn}/index/DueJobs'
+            - Effect: Allow
+              Action: [bedrock:InvokeModel]
+              Resource: !Ref ImageModelResourceArn
+            - Effect: Allow
+              Action: [bedrock:ApplyGuardrail]
+              Resource: !Ref GuardrailArn
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub '${ArtifactBucket.Arn}/*'
+      Events:
+        Poll:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+            Enabled: true
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ApiFunction}'
+      RetentionInDays: 14
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ImageWorker}'
+      RetentionInDays: 14
+  ApiErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Lambda platform errors; configure notification destination before production
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  WorkerErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ImageWorker
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  StateTableName:
+    Value: !Ref StateTable
+  ArtifactBucketName:
+    Value: !Ref ArtifactBucket
+  ApiFunctionName:
+    Value: !Ref ApiFunction
+  ImageWorkerName:
+    Value: !Ref ImageWorker

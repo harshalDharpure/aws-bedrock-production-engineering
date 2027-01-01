@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.lab-data/
+*.sqlite3*
+.env
+.env.*
+!.env.example
+.aws-sam/
+samconfig.toml
+*.log
+*.wav
+*.pem
+.DS_Store

@@ -1,0 +1,2 @@
+# AWS SAM dependency. Pin a tested exact release in your environment before production.
+boto3>=1.35,<2
