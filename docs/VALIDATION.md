@@ -47,6 +47,6 @@ The offline voice replay produced a synthetic reservation lookup, queued one sil
 - The optional agent-framework entrypoints are implemented but are not live-tested. Default planning uses a bounded native controller; memory is application-owned DynamoDB rather than AgentCore Memory.
 - Search uses Brave Search rather than a DuckDuckGo scraper. Real search requires an authorized API key. The booking/catalog data is synthetic, not connected to a real hotel or payment system.
 - Implement production monitoring dashboards and incident procedures, full output image moderation, stronger global budget limits, tenancy review, dependency audit and appropriate worker scaling.
-- Select the repository license, complete privacy/security reviews and validate operational ownership before public distribution or processing real data.
+- Complete privacy and security reviews and validate operational ownership before processing real data.
 
 No cloud deployment, performance benchmark, security certification or live provider quality claim is made. The code is a production-oriented reference implementation, not a certified or audited production service.

@@ -49,4 +49,4 @@ The model cannot grant permissions, choose arbitrary SQL/shell commands, retriev
 
 ## Incident response
 
-Triage by opaque request ID, deployment/model version, dependency error and latency metadata. Restrict or disable unsafe tools, stop runaway jobs, enforce admission control, roll back the version, preserve required audit records, and review affected requests. Do not copy sensitive prompts, tokens or transcripts into issues. Add a regression test for the root cause. Report suspected vulnerabilities privately to the repository owner instead of publishing exploitable details.
+Triage by opaque request ID, deployment/model version, dependency error and latency metadata. Restrict or disable unsafe tools, stop runaway jobs, enforce admission control, roll back the version, preserve required audit records, and review affected requests. Do not copy sensitive prompts, tokens or transcripts into issues. Add a regression test for the root cause. Use the [private vulnerability reporting policy](../SECURITY.md) to report suspected vulnerabilities.
