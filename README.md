@@ -297,3 +297,7 @@ If this repo helps you learn or implement robust AI systems, consider starring i
 Independent educational project for **The Inference AI**; not endorsed by AWS or model providers. The repository owner should choose and add an appropriate license before public distribution. No license is asserted here on the owner's behalf.
 
 Official documentation: [AWS Bedrock](https://docs.aws.amazon.com/bedrock/), [AgentCore](https://docs.aws.amazon.com/bedrock-agentcore/), [Strands](https://strandsagents.com/), [Nova Sonic](https://docs.aws.amazon.com/nova/latest/userguide/speech.html), [Nova Canvas](https://docs.aws.amazon.com/nova/latest/userguide/image-gen-access.html), [SAM JWT authorizers](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-controlling-access-to-apis-oauth2-authorizer.html), [Brave Search API](https://api-dashboard.search.brave.com/documentation/services/web-search).
+=======
+# aws-bedrock-production-engineering
+Complete AWS Bedrock and Agentic AI engineering handbook — 6 projects, 37 architecture diagrams, 100 interview questions, RAG, Strands, AgentCore, Nova Sonic and production best practices.
+
